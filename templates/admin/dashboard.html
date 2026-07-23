@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard{% endblock %}
+{% block content %}
+  <h1>Admin Dashboard</h1>
+
+  <div class="grid-2">
+    <div>
+      <h2>New Session</h2>
+      <div class="card">
+        <form method="post" action="{{ url_for('new_session') }}">
+          <label for="name">Session name</label>
+          <input type="text" id="name" name="name" placeholder="Trivia Night">
+
+          <label for="date">Date</label>
+          <input type="date" id="date" name="date">
+
+          <label for="tournament_id">Tournament (optional)</label>
+          <select id="tournament_id" name="tournament_id">
+            <option value="">— Single session only —</option>
+            {% for t in tournaments %}
+              <option value="{{ t.id }}">{{ t.name }}</option>
+            {% endfor %}
+          </select>
+
+          <button type="submit">Create Session</button>
+        </form>
+      </div>
+
+      <h2>New Tournament</h2>
+      <div class="card">
+        <form method="post" action="{{ url_for('new_tournament') }}">
+          <label for="tname">Tournament name</label>
+          <input type="text" id="tname" name="name" placeholder="Spring League" required>
+          <button type="submit">Create Tournament</button>
+        </form>
+      </div>
+    </div>
+
+    <div>
+      <h2>Sessions</h2>
+      {% for s in sessions %}
+        <div class="card">
+          <strong>{{ s.name }}</strong> — {{ s.date }}
+          {% if s.tournament %}<span class="pill">{{ s.tournament.name }}</span>{% endif %}
+          <div><a href="{{ url_for('admin_session', session_id=s.id) }}">Manage →</a></div>
+        </div>
+      {% else %}
+        <p class="muted">No sessions yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+{% endblock %}

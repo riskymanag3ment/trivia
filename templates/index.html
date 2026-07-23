@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Bar Trivia{% endblock %}
+{% block content %}
+  <h1>Trivia Nights</h1>
+
+  {% if not sessions %}
+    <p class="muted">No sessions yet. An admin needs to create one.</p>
+  {% endif %}
+
+  <div class="grid-2">
+    <div>
+      <h2>Sessions</h2>
+      {% for s in sessions %}
+        <div class="card">
+          <strong>{{ s.name }}</strong> — {{ s.date }}
+          {% if s.tournament %}<span class="pill">{{ s.tournament.name }}</span>{% endif %}
+          <div><a href="{{ url_for('view_session', session_id=s.id) }}">View scoreboard →</a></div>
+        </div>
+      {% endfor %}
+    </div>
+
+    <div>
+      <h2>Tournaments</h2>
+      {% if not tournaments %}
+        <p class="muted">No tournaments yet.</p>
+      {% endif %}
+      {% for t in tournaments %}
+        <div class="card">
+          <strong>{{ t.name }}</strong>
+          <div><a href="{{ url_for('view_tournament', tournament_id=t.id) }}">View standings →</a></div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+{% endblock %}

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Manage {{ trivia_session.name }}{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('admin_dashboard') }}">← Admin dashboard</a></p>
+  <h1>{{ trivia_session.name }}</h1>
+  <p class="muted">{{ trivia_session.date }}
+    {% if trivia_session.tournament %}· part of {{ trivia_session.tournament.name }}{% endif %}
+  </p>
+
+  <div class="card">
+    <a class="btn" href="{{ url_for('admin_teams', session_id=trivia_session.id) }}">Manage Teams</a>
+    <a class="btn secondary" href="{{ url_for('admin_display', session_id=trivia_session.id) }}">Display Control</a>
+    <a class="btn secondary" href="{{ url_for('view_session', session_id=trivia_session.id) }}">View Public Scoreboard</a>
+    <a class="btn secondary" href="{{ url_for('export_scores_csv', session_id=trivia_session.id) }}">Export Scores (CSV)</a>
+    <a class="btn secondary" href="{{ url_for('export_questions_csv', session_id=trivia_session.id) }}">Export Questions (CSV)</a>
+  </div>
+
+  <h2>Rounds</h2>
+  {% for r in rounds %}
+    <div class="card">
+      <strong>Round {{ r.number }}</strong>
+      <span class="pill">{{ r.round_type_label() }}</span>
+
+      <form method="post" action="{{ url_for('set_round_type', session_id=trivia_session.id, round_number=r.number) }}"
+            style="display:flex; align-items:center; gap:0.5rem; margin-top:0.6rem;">
+        <select name="round_type" style="margin-bottom:0; width:auto; flex:1;">
+          {% for value, label in round_types %}
+            <option value="{{ value }}" {% if r.round_type == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="secondary">Set Type</button>
+      </form>
+
+      {% if r.round_type != 'pyramid' %}
+        <form method="post" action="{{ url_for('set_questions_per_section', session_id=trivia_session.id, round_number=r.number) }}"
+              style="display:flex; align-items:center; gap:0.5rem; margin-top:0.5rem;">
+          <label style="margin:0; flex-shrink:0;" for="qps-{{ r.number }}">Questions per section</label>
+          <input type="number" id="qps-{{ r.number }}" name="questions_per_section" min="1" max="20"
+                 value="{{ r.questions_per_section }}" style="margin-bottom:0; width:5rem;">
+          <button type="submit" class="secondary">Save</button>
+        </form>
+      {% endif %}
+
+      <div style="margin-top: 0.5rem;">
+        {% if r.round_type == 'pyramid' %}
+          <a class="btn secondary" href="{{ url_for('admin_pyramid', session_id=trivia_session.id, round_number=r.number) }}">Clue Sets</a>
+        {% else %}
+          <a class="btn secondary" href="{{ url_for('admin_questions', session_id=trivia_session.id, round_number=r.number) }}">Questions</a>
+        {% endif %}
+        <a class="btn secondary" href="{{ url_for('admin_score', session_id=trivia_session.id, round_number=r.number) }}">Live Scoring</a>
+        <a class="btn secondary" href="{{ url_for('admin_tiebreak', session_id=trivia_session.id, round_number=r.number) }}">Tiebreaker</a>
+      </div>
+    </div>
+  {% endfor %}
+{% endblock %}

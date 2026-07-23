@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Round {{ round.number }} Scoring — {{ trivia_session.name }}{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('admin_session', session_id=trivia_session.id) }}">← {{ trivia_session.name }}</a></p>
+  <h1>Round {{ round.number }} — Pyramid Scoring</h1>
+
+  {% if not clue_sets %}
+    <p class="muted">No clue sets added to this round yet. <a href="{{ url_for('admin_pyramid', session_id=trivia_session.id, round_number=round.number) }}">Add some →</a></p>
+  {% elif not trivia_session.session_teams %}
+    <p class="muted">No teams in this session yet. <a href="{{ url_for('admin_teams', session_id=trivia_session.id) }}">Add teams →</a></p>
+  {% else %}
+    <form method="post">
+      <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Clue Set</th>
+            {% for st in trivia_session.session_teams %}<th>{{ st.team.name }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for cs in clue_sets %}
+            <tr>
+              <td>
+                <strong>#{{ cs.position }} — {{ cs.answer }}</strong>
+                <div class="muted">{{ cs.clues|length }} clue(s)</div>
+              </td>
+              {% for st in trivia_session.session_teams %}
+                {% set entry = existing.get((st.id, cs.id)) %}
+                <td>
+                  <label style="display:inline-flex; align-items:center; gap:0.3rem;">
+                    <input type="checkbox" name="st{{ st.id }}_cs{{ cs.id }}_correct" style="width:auto;"
+                           {% if entry and entry.is_correct %}checked{% endif %}>
+                    correct
+                  </label>
+                </td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <button type="submit">Save Scores</button>
+    </form>
+  {% endif %}
+
+  <h2>Round {{ round.number }} Standings (this round only)</h2>
+  <table>
+    <thead><tr><th>#</th><th>Team</th><th>Round Score</th></tr></thead>
+    <tbody>
+      {% for row in leaderboard %}
+        <tr>
+          <td class="{{ 'rank-1' if loop.index == 1 }}">{{ loop.index }}</td>
+          <td>{{ row.session_team.team.name }}</td>
+          <td>{{ row.score }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if is_tied %}
+    <div class="card" style="border-color: var(--accent);">
+      <strong>Tie for first place:</strong> {{ leaders|map(attribute='team.name')|join(', ') }}
+      <div style="margin-top:0.5rem;">
+        <a class="btn" href="{{ url_for('admin_tiebreak', session_id=trivia_session.id, round_number=round.number) }}">Run Tiebreaker →</a>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

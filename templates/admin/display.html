@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+{% block title %}Display Control — {{ trivia_session.name }}{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('admin_session', session_id=trivia_session.id) }}">← {{ trivia_session.name }}</a></p>
+  <h1>Display Control</h1>
+  <p class="muted">
+    Drives the public "now showing" screen — put
+    <a href="{{ url_for('public_display', session_id=trivia_session.id) }}" target="_blank" rel="noopener">this link</a>
+    on the projector or TV. It polls automatically; nobody needs to touch it.
+  </p>
+
+  <div class="card" id="now-showing-card" style="position:sticky; top:0.5rem; z-index:5;">
+    <div style="display:flex; gap:1rem; align-items:flex-start; flex-wrap:wrap;">
+      <div style="flex:1; min-width:14rem;">
+        <div style="display:flex; justify-content:space-between; align-items:baseline; gap:1rem; flex-wrap:wrap;">
+          <strong>Currently showing</strong>
+          {% if current_position %}
+            <span class="pill">Item {{ current_position[0] }} of {{ current_position[1] }} in round</span>
+          {% endif %}
+        </div>
+        {% if now_showing.empty %}
+          <p class="muted" style="margin:0.4rem 0 0;">Nothing — the display is blank. Click a question below to start.</p>
+        {% elif now_showing.kind == 'scoreboard' %}
+          <p style="margin:0.4rem 0 0;">Scoreboard check — current standings.</p>
+        {% else %}
+          <p style="margin:0.4rem 0 0; font-size:1.1rem;">
+            Round {{ now_showing.round_number }} ({{ now_showing.round_type_label }})
+            {% if now_showing.kind == 'question' %}
+              — {{ now_showing.text }}
+            {% else %}
+              — clue set, {{ now_showing.clue_index }} of {{ now_showing.total_clues }} clues shown
+            {% endif %}
+          </p>
+          <p class="muted" style="margin:0.2rem 0 0;">
+            Answer is {{ 'revealed' if now_showing.reveal_answer else 'hidden' }}.
+          </p>
+        {% endif %}
+
+        {% if current_position %}
+          <div style="margin-top:0.75rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <form id="advance-prev-form" method="post" action="{{ url_for('display_advance', session_id=trivia_session.id, direction='prev') }}" style="margin:0;">
+              <button type="submit" class="secondary" {{ 'disabled' if current_position[0] == 1 }}>◀ Previous</button>
+            </form>
+            <form id="advance-next-form" method="post" action="{{ url_for('display_advance', session_id=trivia_session.id, direction='next') }}" style="margin:0;">
+              <button type="submit" {{ 'disabled' if current_position[0] == current_position[1] }}>Next ▶</button>
+            </form>
+          </div>
+        {% endif %}
+
+        <div style="margin-top:0.5rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+          {% if now_showing.kind == 'pyramid' and now_showing.clue_index < now_showing.total_clues %}
+            <form method="post" action="{{ url_for('display_next_clue', session_id=trivia_session.id) }}" style="margin:0;">
+              <button type="submit">Show Next Clue</button>
+            </form>
+          {% endif %}
+          {% if not now_showing.empty and now_showing.kind != 'scoreboard' %}
+            {% if now_showing.reveal_answer %}
+              <form id="reveal-toggle-form" method="post" action="{{ url_for('display_hide', session_id=trivia_session.id) }}" style="margin:0;">
+                <button type="submit" class="secondary">Hide Answer</button>
+              </form>
+            {% else %}
+              <form id="reveal-toggle-form" method="post" action="{{ url_for('display_reveal', session_id=trivia_session.id) }}" style="margin:0;">
+                <button type="submit">Reveal Answer</button>
+              </form>
+            {% endif %}
+          {% endif %}
+          <form method="post" action="{{ url_for('display_show_scoreboard', session_id=trivia_session.id) }}" style="margin:0;">
+            <button type="submit" class="secondary">Show Scoreboard Check</button>
+          </form>
+          <form method="post" action="{{ url_for('display_clear', session_id=trivia_session.id) }}" style="margin:0;">
+            <button type="submit" class="danger">Clear Display</button>
+          </form>
+        </div>
+        {% if current_position %}
+          <p class="muted" style="margin:0.5rem 0 0; font-size:0.85rem;">Keyboard: ← previous · → next · R reveal/hide answer</p>
+        {% endif %}
+      </div>
+
+      <a href="{{ url_for('public_display', session_id=trivia_session.id) }}" target="_blank" rel="noopener"
+         class="mini-preview" title="Live preview of the participant screen — click to open full-size">
+        <iframe src="{{ url_for('public_display', session_id=trivia_session.id) }}" tabindex="-1" title="Participant screen preview"></iframe>
+      </a>
+    </div>
+
+    {% if score_item %}
+      <div class="score-strip">
+        <div style="display:flex; justify-content:space-between; align-items:baseline; gap:1rem; flex-wrap:wrap;">
+          <strong style="font-size:0.9rem;">Score this {{ 'question' if score_kind == 'question' else 'clue set' }}</strong>
+          <span class="muted" style="font-size:0.85rem;">Answer: {{ score_item.correct_answer if score_kind == 'question' else score_item.answer }}</span>
+        </div>
+        {% if not trivia_session.session_teams %}
+          <p class="muted" style="margin:0.3rem 0 0;">No teams in this session yet.</p>
+        {% else %}
+          <div style="display:flex; flex-wrap:wrap; gap:0.4rem; margin-top:0.4rem;">
+            {% for st in trivia_session.session_teams %}
+              {% set entry = score_entries.get(st.id) %}
+              {% set score_url = url_for('score_question_entry', question_id=score_item.id, session_team_id=st.id) if score_kind == 'question' else url_for('score_pyramid_entry', clue_set_id=score_item.id, session_team_id=st.id) %}
+              <div class="score-chip-mini">
+                <span class="score-chip-mini-name">{{ st.team.name }}</span>
+                <button type="button" class="score-toggle {{ 'is-correct' if entry and entry.is_correct }}"
+                        data-url="{{ score_url }}" data-correct="{{ '1' if entry and entry.is_correct else '0' }}">
+                  {{ '✓' if entry and entry.is_correct else 'Correct' }}
+                </button>
+                {% if score_kind == 'question' and score_item.is_bonus %}
+                  <input type="number" class="score-wager" min="0" placeholder="wager"
+                         value="{{ entry.wager if entry and entry.wager else '' }}">
+                {% endif %}
+                <span class="score-chip-mini-points muted">{{ entry.points if entry else 0 }}pt</span>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <strong>Question timer</strong>
+    <p class="muted" style="margin:0.3rem 0 0.6rem;">
+      Shows a countdown on the projector display. Starting a new question or clue set automatically
+      resets the timer (stopped) — click Start when you're ready.
+    </p>
+    <p style="margin:0 0 0.6rem;">
+      {% set remaining = now_showing.timer.remaining_seconds %}
+      {% if remaining is not none %}
+        {{ '%d:%02d'|format(remaining // 60, remaining % 60) }} remaining
+        {{ '(running)' if now_showing.timer.running else '(paused)' }}
+      {% else %}
+        Not running.
+      {% endif %}
+    </p>
+    <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+      <form method="post" action="{{ url_for('display_timer_duration', session_id=trivia_session.id) }}" style="display:flex; align-items:center; gap:0.4rem; margin:0;">
+        <input type="number" name="timer_duration_seconds" min="5" max="3600"
+               value="{{ trivia_session.timer_duration_seconds }}" style="margin-bottom:0; width:6rem;">
+        <span class="muted">sec default</span>
+        <button type="submit" class="secondary">Save</button>
+      </form>
+      <form method="post" action="{{ url_for('display_timer_start', session_id=trivia_session.id) }}" style="margin:0;">
+        <button type="submit">Start</button>
+      </form>
+      {% if now_showing.timer.running %}
+        <form method="post" action="{{ url_for('display_timer_pause', session_id=trivia_session.id) }}" style="margin:0;">
+          <button type="submit" class="secondary">Pause</button>
+        </form>
+      {% elif now_showing.timer.remaining_seconds is not none %}
+        <form method="post" action="{{ url_for('display_timer_resume', session_id=trivia_session.id) }}" style="margin:0;">
+          <button type="submit" class="secondary">Resume</button>
+        </form>
+      {% endif %}
+      <form method="post" action="{{ url_for('display_timer_reset', session_id=trivia_session.id) }}" style="margin:0;">
+        <button type="submit" class="danger">Reset</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="card">
+    <strong>Polling frequency</strong>
+    <p class="muted" style="margin:0.3rem 0 0.6rem;">
+      How often the public display checks for updates. Lower = more responsive, more requests;
+      higher = less network chatter but a longer delay before changes appear.
+    </p>
+    <form method="post" action="{{ url_for('display_set_poll_interval', session_id=trivia_session.id) }}"
+          style="display:flex; align-items:center; gap:0.5rem;">
+      <input type="number" name="poll_interval_seconds" min="1" max="120"
+             value="{{ trivia_session.poll_interval_seconds }}" style="margin-bottom:0; width:6rem;">
+      <span class="muted">seconds</span>
+      <button type="submit" class="secondary">Update</button>
+    </form>
+  </div>
+
+  <div class="card" style="display:flex; align-items:center; gap:1rem;">
+    <img src="{{ url_for('public_display_qr', session_id=trivia_session.id) }}" alt="QR code to scoreboard" style="width:100px; height:100px; background:#fff; border-radius:6px; padding:4px;">
+    <div>
+      <strong>Scoreboard QR code</strong>
+      <p class="muted" style="margin:0.3rem 0 0.5rem;">
+        Shown in the corner of the projector display so teams can scan it and follow the
+        scoreboard on their own phones.
+      </p>
+      <form method="post" action="{{ url_for('display_set_qr_code', session_id=trivia_session.id) }}" style="margin:0;">
+        <label style="display:inline-flex; align-items:center; gap:0.4rem; text-transform:none; font-size:1rem; color:var(--text);">
+          <input type="checkbox" name="show_qr_code" style="width:auto;" {% if trivia_session.show_qr_code %}checked{% endif %}
+                 onchange="this.form.requestSubmit()">
+          Show QR code on the projector display
+        </label>
+      </form>
+    </div>
+  </div>
+
+  {% for r in rounds %}
+    <h2>Round {{ r.number }} — {{ r.round_type_label() }}</h2>
+
+    <div class="card">
+      {% if r.scoreboard_check_due() %}
+        <p style="margin:0 0 0.6rem;">
+          <span class="pill bonus">check due</span>
+          {{ r.items_shown_count }} item(s) shown since the last check.
+        </p>
+        <form method="post" action="{{ url_for('display_show_scoreboard_and_reset', session_id=trivia_session.id, round_number=r.number) }}" style="margin:0 0 0.6rem;">
+          <button type="submit">Show Scoreboard Check &amp; Reset Counter</button>
+        </form>
+      {% endif %}
+      <form method="post" action="{{ url_for('set_scoreboard_check_interval', session_id=trivia_session.id, round_number=r.number) }}"
+            style="display:flex; align-items:center; gap:0.5rem; margin:0;">
+        <label style="margin:0; flex-shrink:0;" for="sbci-{{ r.number }}">Scoreboard check every</label>
+        <input type="number" id="sbci-{{ r.number }}" name="scoreboard_check_interval" min="0" max="50"
+               value="{{ r.scoreboard_check_interval }}" style="margin-bottom:0; width:5rem;">
+        <span class="muted">items shown (0 = off) — {{ r.items_shown_count }} shown so far</span>
+        <button type="submit" class="secondary">Save</button>
+      </form>
+    </div>
+
+    <div class="card" style="padding:0.4rem;">
+      {% if r.round_type == 'pyramid' %}
+        {% for cs in clue_sets_by_round[r.id] %}
+          {% set is_live = trivia_session.now_showing_clue_set_id == cs.id %}
+          <div id="{{ 'live-item' if is_live }}" class="item-row {{ 'item-row-live' if is_live }}">
+            <span class="muted" style="flex-shrink:0; width:1.6rem;">{{ loop.index }}.</span>
+            <div style="flex:1; min-width:0;">
+              <strong>{{ cs.answer }}</strong>
+              <span class="muted">— {{ cs.clues|length }} clue(s)</span>
+            </div>
+            {% if is_live %}<span class="pill bonus" style="flex-shrink:0;">live</span>{% endif %}
+            <form method="post" action="{{ url_for('display_show_clue_set', session_id=trivia_session.id, clue_set_id=cs.id) }}" style="margin:0; flex-shrink:0;">
+              <button type="submit" class="{{ 'secondary' if is_live }}">{{ 'Showing' if is_live else 'Show' }}</button>
+            </form>
+          </div>
+        {% else %}
+          <p class="muted" style="margin:0.4rem;">No clue sets yet.</p>
+        {% endfor %}
+      {% else %}
+        {% for q in questions_by_round[r.id] %}
+          {% set is_live = trivia_session.now_showing_question_id == q.id %}
+          <div id="{{ 'live-item' if is_live }}" class="item-row {{ 'item-row-live' if is_live }}">
+            <span class="muted" style="flex-shrink:0; width:1.6rem;">{{ loop.index }}.</span>
+            <div style="flex:1; min-width:0;">
+              <strong>Sec {{ q.section }}{{ ' bonus' if q.is_bonus else '.' ~ q.position }}</strong>
+              — {{ q.text }}
+            </div>
+            {% if is_live %}<span class="pill bonus" style="flex-shrink:0;">live</span>{% endif %}
+            <form method="post" action="{{ url_for('display_show_question', session_id=trivia_session.id, question_id=q.id) }}" style="margin:0; flex-shrink:0;">
+              <button type="submit" class="{{ 'secondary' if is_live }}">{{ 'Showing' if is_live else 'Show' }}</button>
+            </form>
+          </div>
+        {% else %}
+          <p class="muted" style="margin:0.4rem;">No questions yet.</p>
+        {% endfor %}
+      {% endif %}
+    </div>
+  {% endfor %}
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      var live = document.getElementById('live-item');
+      if (live) live.scrollIntoView({ block: 'center', behavior: 'instant' });
+    });
+    document.addEventListener('keydown', function (e) {
+      var tag = (e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      var form = null;
+      if (e.key === 'ArrowRight') form = document.getElementById('advance-next-form');
+      else if (e.key === 'ArrowLeft') form = document.getElementById('advance-prev-form');
+      else if (e.key.toLowerCase() === 'r') form = document.getElementById('reveal-toggle-form');
+      if (form) { e.preventDefault(); form.requestSubmit(); }
+    });
+
+    function submitScore(btn, isCorrect, wager) {
+      var chip = btn.closest('.score-chip-mini');
+      chip.classList.remove('score-chip-mini-saved', 'score-chip-mini-error');
+      chip.classList.add('score-chip-mini-saving');
+      var body = new URLSearchParams({ is_correct: isCorrect, wager: wager || '0' });
+      fetch(btn.dataset.url, { method: 'POST', body: body })
+        .then(function (r) { if (!r.ok) throw new Error('save failed'); return r.json(); })
+        .then(function (data) {
+          btn.dataset.correct = data.is_correct ? '1' : '0';
+          btn.classList.toggle('is-correct', data.is_correct);
+          btn.textContent = data.is_correct ? '✓' : 'Correct';
+          var pointsEl = chip.querySelector('.score-chip-mini-points');
+          pointsEl.textContent = data.points + 'pt';
+          chip.classList.remove('score-chip-mini-saving');
+          chip.classList.add('score-chip-mini-saved');
+          setTimeout(function () { chip.classList.remove('score-chip-mini-saved'); }, 700);
+        })
+        .catch(function () {
+          chip.classList.remove('score-chip-mini-saving');
+          chip.classList.add('score-chip-mini-error');
+        });
+    }
+
+    document.querySelectorAll('.score-toggle').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var chip = btn.closest('.score-chip-mini');
+        var wagerInput = chip.querySelector('.score-wager');
+        var newCorrect = btn.dataset.correct === '1' ? '0' : '1';
+        submitScore(btn, newCorrect, wagerInput ? wagerInput.value : '');
+      });
+    });
+    document.querySelectorAll('.score-wager').forEach(function (input) {
+      input.addEventListener('change', function () {
+        var chip = input.closest('.score-chip-mini');
+        var btn = chip.querySelector('.score-toggle');
+        submitScore(btn, btn.dataset.correct, input.value);
+      });
+    });
+  </script>
+{% endblock %}

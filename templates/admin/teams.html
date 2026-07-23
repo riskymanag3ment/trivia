@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Teams — {{ trivia_session.name }}{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('admin_session', session_id=trivia_session.id) }}">← {{ trivia_session.name }}</a></p>
+  <h1>Teams</h1>
+
+  <div class="card">
+    <form method="post">
+      <label for="team_name">Add team name</label>
+      <input type="text" id="team_name" name="team_name" list="existing" placeholder="The Quiz Kids" autofocus required>
+      <datalist id="existing">
+        {% for t in existing_teams %}<option value="{{ t.name }}">{% endfor %}
+      </datalist>
+      <button type="submit">Add Team</button>
+    </form>
+    <p class="muted">Typing an existing team's name re-uses that team (useful for tournament mode).</p>
+  </div>
+
+  <h2>Teams in this session</h2>
+  <table>
+    <thead><tr><th>Team</th><th></th></tr></thead>
+    <tbody>
+      {% for st in trivia_session.session_teams %}
+        <tr>
+          <td>{{ st.team.name }}</td>
+          <td>
+            <form method="post" action="{{ url_for('remove_team', session_id=trivia_session.id, session_team_id=st.id) }}" style="margin:0;">
+              <button type="submit" class="danger">Remove</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="2" class="muted">No teams added yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}

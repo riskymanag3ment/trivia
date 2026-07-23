@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Round {{ round.number }} Scoring — {{ trivia_session.name }}{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('admin_session', session_id=trivia_session.id) }}">← {{ trivia_session.name }}</a></p>
+  <h1>Round {{ round.number }} — Live Scoring</h1>
+
+  {% if not questions %}
+    <p class="muted">No questions added to this round yet. <a href="{{ url_for('admin_questions', session_id=trivia_session.id, round_number=round.number) }}">Add some →</a></p>
+  {% elif not trivia_session.session_teams %}
+    <p class="muted">No teams in this session yet. <a href="{{ url_for('admin_teams', session_id=trivia_session.id) }}">Add teams →</a></p>
+  {% else %}
+    <form method="post">
+      <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Question</th>
+            {% for st in trivia_session.session_teams %}<th>{{ st.team.name }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for q in questions %}
+            <tr>
+              <td>
+                Sec {{ q.section }}{{ ' bonus' if q.is_bonus else '.' ~ q.position }}
+                {% if q.is_bonus %}<span class="pill bonus">wager</span>{% else %}<span class="pill">{{ q.points }} pt{{ 's' if q.points != 1 }}</span>{% endif %}
+                <form method="post" action="{{ url_for('toggle_bonus', question_id=q.id) }}" style="display:inline; margin-left:0.4rem;" onsubmit="return confirm('Save any unsaved scores on this page before toggling — they will be lost otherwise. Continue?');">
+                  <button type="submit" class="secondary" style="padding:0.1rem 0.5rem; font-size:0.8rem;">{{ 'Make fixed-points' if q.is_bonus else 'Make wager bonus' }}</button>
+                </form>
+                <div class="muted">{{ q.text }}</div>
+                {% if q.media_url %}
+                  {% if round.round_type == 'photo' %}
+                    <div style="margin-top:0.4rem;"><img src="{{ q.media_url }}" alt="" style="max-height:100px; border-radius:6px; border:1px solid var(--border);"></div>
+                  {% else %}
+                    <div class="muted"><a href="{{ q.media_url }}" target="_blank" rel="noopener">▶ play clip</a></div>
+                  {% endif %}
+                {% endif %}
+                <div class="muted">Answer: {{ q.correct_answer }}</div>
+              </td>
+              {% for st in trivia_session.session_teams %}
+                {% set entry = existing.get((st.id, q.id)) %}
+                <td>
+                  <label style="display:inline-flex; align-items:center; gap:0.3rem; margin-bottom:0.3rem;">
+                    <input type="checkbox" name="st{{ st.id }}_q{{ q.id }}_correct" style="width:auto;"
+                           {% if entry and entry.is_correct %}checked{% endif %}>
+                    correct
+                  </label>
+                  {% if q.is_bonus %}
+                    <input type="number" min="0" name="st{{ st.id }}_q{{ q.id }}_wager" placeholder="wager"
+                           value="{{ entry.wager if entry else '' }}">
+                  {% endif %}
+                </td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <button type="submit">Save Scores</button>
+    </form>
+  {% endif %}
+
+  <h2>Round {{ round.number }} Standings (this round only)</h2>
+  <table>
+    <thead><tr><th>#</th><th>Team</th><th>Round Score</th></tr></thead>
+    <tbody>
+      {% for row in leaderboard %}
+        <tr>
+          <td class="{{ 'rank-1' if loop.index == 1 }}">{{ loop.index }}</td>
+          <td>{{ row.session_team.team.name }}</td>
+          <td>{{ row.score }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if is_tied %}
+    <div class="card" style="border-color: var(--accent);">
+      <strong>Tie for first place:</strong> {{ leaders|map(attribute='team.name')|join(', ') }}
+      <div style="margin-top:0.5rem;">
+        <a class="btn" href="{{ url_for('admin_tiebreak', session_id=trivia_session.id, round_number=round.number) }}">Run Tiebreaker →</a>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

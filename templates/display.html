@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ trivia_session.name }} — Now Showing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;1,400&family=Lora:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #171717;
+      --panel: #232323;
+      --border: #3a3a3a;
+      --text: #f4f1ea;
+      --muted: #a8a196;
+      --accent: #DCD0C0;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Lato", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 4vw;
+      text-align: center;
+      position: relative;
+    }
+    .eyebrow {
+      font-family: "Lora", serif;
+      text-transform: uppercase;
+      letter-spacing: 4px;
+      color: var(--accent);
+      font-size: clamp(1rem, 2vw, 1.4rem);
+      margin-bottom: 1rem;
+    }
+    .prompt {
+      font-family: "Lora", serif;
+      font-weight: 600;
+      font-size: clamp(1.8rem, 4.5vw, 3.4rem);
+      line-height: 1.25;
+      max-width: 90vw;
+      margin: 0 0 1.5rem;
+    }
+    .choices {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 1.5rem;
+      font-size: clamp(1.2rem, 2.4vw, 1.8rem);
+      display: grid;
+      gap: 0.6rem;
+    }
+    .media img {
+      max-width: 80vw;
+      max-height: 45vh;
+      border-radius: 12px;
+      border: 2px solid var(--border);
+      margin-bottom: 1.5rem;
+    }
+    .media a {
+      color: var(--accent);
+      font-size: clamp(1.2rem, 2vw, 1.6rem);
+    }
+    .answer {
+      font-family: "Lora", serif;
+      font-size: clamp(1.4rem, 3vw, 2.2rem);
+      color: var(--accent);
+      border-top: 2px solid var(--border);
+      padding-top: 1.2rem;
+      margin-top: 1rem;
+    }
+    .empty {
+      color: var(--muted);
+      font-family: "Lora", serif;
+      font-size: clamp(1.4rem, 3vw, 2rem);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+    .clue-list {
+      list-style: decimal;
+      text-align: left;
+      max-width: 70vw;
+      margin: 0 auto 1.5rem;
+      font-size: clamp(1.2rem, 2.4vw, 1.8rem);
+      line-height: 1.5;
+    }
+    .timer {
+      position: fixed;
+      top: 3vh;
+      right: 4vw;
+      font-family: "Lora", serif;
+      font-weight: 600;
+      font-size: clamp(1.8rem, 4vw, 3rem);
+      color: var(--accent);
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 0.4rem 1rem;
+      display: none;
+    }
+    .timer.warn { color: #e0a04d; }
+    .timer.danger { color: #e06666; }
+    .qr-corner {
+      position: fixed;
+      bottom: 3vh;
+      left: 3vw;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 0.6rem 0.9rem;
+    }
+    .qr-corner img { width: 64px; height: 64px; background: #fff; border-radius: 6px; padding: 3px; }
+    .qr-corner span { font-size: 0.9rem; color: var(--muted); max-width: 8rem; text-align: left; }
+    table.scoreboard {
+      border-collapse: collapse;
+      font-size: clamp(1rem, 1.8vw, 1.4rem);
+    }
+    table.scoreboard th, table.scoreboard td {
+      padding: 0.5rem 1rem;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    table.scoreboard th { color: var(--accent); text-transform: uppercase; letter-spacing: 1px; font-size: 0.8em; }
+    table.scoreboard tr:first-child td { color: var(--accent); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div id="timer" class="timer"></div>
+
+  <div id="content">
+    <div class="empty">Waiting for the host…</div>
+  </div>
+
+  <div id="qrCorner" class="qr-corner" style="display:{{ 'flex' if trivia_session.show_qr_code else 'none' }};">
+    <img src="{{ url_for('public_display_qr', session_id=trivia_session.id) }}" alt="QR code to scoreboard">
+    <span>Scan for live scores on your phone</span>
+  </div>
+
+  <script>
+    const endpoint = "{{ url_for('public_display_json', session_id=trivia_session.id) }}";
+    const contentEl = document.getElementById("content");
+    const timerEl = document.getElementById("timer");
+    const qrCornerEl = document.getElementById("qrCorner");
+    let fallbackIntervalMs = {{ trivia_session.poll_interval_seconds }} * 1000;
+
+    let timerRemaining = null;
+    let timerRunning = false;
+    let timerSyncedAt = Date.now();
+
+    function escapeHtml(str) {
+      const div = document.createElement("div");
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function formatClock(totalSeconds) {
+      const s = Math.max(0, Math.round(totalSeconds));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${m}:${r.toString().padStart(2, "0")}`;
+    }
+
+    function renderTimer() {
+      if (timerRemaining === null) {
+        timerEl.style.display = "none";
+        return;
+      }
+      let displayed = timerRemaining;
+      if (timerRunning) {
+        displayed = Math.max(0, timerRemaining - (Date.now() - timerSyncedAt) / 1000);
+      }
+      timerEl.style.display = "block";
+      timerEl.textContent = formatClock(displayed);
+      timerEl.classList.toggle("danger", displayed <= 10);
+      timerEl.classList.toggle("warn", displayed > 10 && displayed <= 30);
+    }
+
+    function renderScoreboard(data) {
+      let html = `<div class="eyebrow">Scoreboard Check</div>`;
+      html += '<table class="scoreboard"><thead><tr><th>#</th><th>Team</th>';
+      data.round_numbers.forEach(n => { html += `<th>Round ${n}</th>`; });
+      html += '<th>Total</th></tr></thead><tbody>';
+      data.standings.forEach((row, i) => {
+        html += `<tr><td>${i + 1}</td><td>${escapeHtml(row.team)}</td>`;
+        data.round_numbers.forEach(n => { html += `<td>${row.per_round[n] || 0}</td>`; });
+        html += `<td>${row.total}</td></tr>`;
+      });
+      html += '</tbody></table>';
+      contentEl.innerHTML = html;
+    }
+
+    function render(data) {
+      timerRemaining = data.timer ? data.timer.remaining_seconds : null;
+      timerRunning = data.timer ? data.timer.running : false;
+      timerSyncedAt = Date.now();
+      renderTimer();
+      qrCornerEl.style.display = data.show_qr_code ? "flex" : "none";
+
+      if (data.empty) {
+        contentEl.innerHTML = '<div class="empty">Waiting for the host…</div>';
+        return;
+      }
+
+      if (data.kind === "scoreboard") {
+        renderScoreboard(data);
+        return;
+      }
+
+      let html = `<div class="eyebrow">Round ${data.round_number} · ${escapeHtml(data.round_type_label)}</div>`;
+
+      if (data.kind === "question") {
+        html += `<div class="prompt">${escapeHtml(data.text)}</div>`;
+        if (data.media_url) {
+          const isImage = /\.(png|jpe?g|gif|webp)$/i.test(data.media_url);
+          if (isImage) {
+            html += `<div class="media"><img src="${data.media_url}" alt=""></div>`;
+          } else {
+            html += `<div class="media"><a href="${data.media_url}" target="_blank" rel="noopener">▶ ${escapeHtml(data.media_url)}</a></div>`;
+          }
+        }
+        if (data.choices && data.choices.length) {
+          html += '<ul class="choices">' + data.choices.map(c => `<li>${escapeHtml(c)}</li>`).join("") + "</ul>";
+        }
+      } else if (data.kind === "pyramid") {
+        html += '<ol class="clue-list">' + data.clues.map(c => `<li>${escapeHtml(c)}</li>`).join("") + "</ol>";
+      }
+
+      if (data.reveal_answer && data.answer) {
+        html += `<div class="answer">Answer: ${escapeHtml(data.answer)}</div>`;
+      }
+
+      contentEl.innerHTML = html;
+    }
+
+    function poll() {
+      fetch(endpoint, { cache: "no-store" })
+        .then(r => r.json())
+        .then(data => {
+          render(data);
+          const nextMs = Math.max(1, data.poll_interval_seconds || 5) * 1000;
+          fallbackIntervalMs = nextMs;
+          setTimeout(poll, nextMs);
+        })
+        .catch(() => {
+          setTimeout(poll, fallbackIntervalMs);
+        });
+    }
+
+    setInterval(renderTimer, 1000);
+    poll();
+  </script>
+</body>
+</html>

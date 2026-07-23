@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Round {{ round.number }} Questions — {{ trivia_session.name }}{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('admin_session', session_id=trivia_session.id) }}">← {{ trivia_session.name }}</a></p>
+  <h1>Round {{ round.number }} — {{ round.round_type_label() }}</h1>
+  <p class="muted">{{ questions_per_section }} questions per section (change this from the round's admin page).</p>
+
+  <div class="card">
+    <form method="post" id="qform">
+      <label for="section">Section</label>
+      <select id="section" name="section" required>
+        {% for s in range(1, 4) %}
+          <option value="{{ s }}">Section {{ s }}</option>
+        {% endfor %}
+      </select>
+
+      <label>
+        <input type="checkbox" name="is_bonus" id="is_bonus" style="width:auto; display:inline-block;">
+        Wager bonus question — teams wager points instead of playing for a fixed value
+      </label>
+
+      <label for="text">{{ 'Clue (the statement teams must respond to in question form)' if round.round_type == 'jeopardy' else ('Question text / prompt' if round.round_type in ('photo', 'song') else 'Question text') }}</label>
+      <textarea id="text" name="text" rows="2" required
+        placeholder="{{ 'e.g. Identify this photo' if round.round_type == 'photo' else ('e.g. Identify this song' if round.round_type == 'song' else '') }}"></textarea>
+
+      {% if round.round_type in ('photo', 'song') %}
+        <label for="media_url">{{ 'Image URL' if round.round_type == 'photo' else 'Audio / YouTube URL' }}</label>
+        <input type="text" id="media_url" name="media_url" placeholder="https://..." required>
+      {% endif %}
+
+      {% if round.round_type == 'mc' %}
+        <label for="choices">Choices (one per line)</label>
+        <textarea id="choices" name="choices" rows="4" placeholder="A. Paris&#10;B. London&#10;C. Rome&#10;D. Berlin"></textarea>
+      {% endif %}
+
+      <label for="correct_answer">{{ 'Correct response (phrase it as a question, e.g. "What is Paris?")' if round.round_type == 'jeopardy' else 'Correct answer' }}</label>
+      <input type="text" id="correct_answer" name="correct_answer" required>
+      {% if round.round_type == 'jeopardy' %}
+        <p class="muted" style="margin-top:-0.5rem;">Reminder: the host should only accept responses phrased as a question.</p>
+      {% endif %}
+
+      <label for="points">Point value (ignored for the bonus question — its wager sets the value instead)</label>
+      <input type="number" id="points" name="points" min="1" value="1" style="max-width:8rem;">
+
+      <button type="submit">Add Question</button>
+    </form>
+  </div>
+
+  {% for s in range(1, 4) %}
+    <h2>Section {{ s }}</h2>
+    <table>
+      <thead><tr><th>#</th><th>Question</th><th>Answer</th><th>Pts</th><th></th></tr></thead>
+      <tbody>
+        {% for q in by_section[s] %}
+          <tr>
+            <td>{{ 'Bonus' if q.is_bonus else q.position }}</td>
+            <td>
+              {{ q.text }}
+              {% if q.qtype == 'mc' %}<div class="muted">{{ q.choices|replace('\n', ' · ') }}</div>{% endif %}
+              {% if q.media_url %}
+                {% if round.round_type == 'photo' %}
+                  <div style="margin-top:0.4rem;"><img src="{{ q.media_url }}" alt="" style="max-height:80px; border-radius:6px; border:1px solid var(--border);"></div>
+                {% else %}
+                  <div class="muted"><a href="{{ q.media_url }}" target="_blank" rel="noopener">▶ {{ q.media_url }}</a></div>
+                {% endif %}
+              {% endif %}
+            </td>
+            <td>{{ q.correct_answer }}</td>
+            <td>{{ 'wager' if q.is_bonus else q.points }}</td>
+            <td style="display:flex; gap:0.4rem;">
+              <a href="{{ url_for('edit_question', question_id=q.id) }}"><button type="button">Edit</button></a>
+              <form method="post" action="{{ url_for('delete_question', question_id=q.id) }}" style="margin:0;">
+                <button type="submit" class="danger">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" class="muted">No questions yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endfor %}
+{% endblock %}

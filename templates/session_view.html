@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ trivia_session.name }} — Scoreboard{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('index') }}">← All sessions</a></p>
+  <h1>{{ trivia_session.name }}</h1>
+  <p class="muted">{{ trivia_session.date }}
+    {% if trivia_session.tournament %}
+      · part of <a href="{{ url_for('view_tournament', tournament_id=trivia_session.tournament.id) }}">{{ trivia_session.tournament.name }}</a>
+    {% endif %}
+    · <a href="{{ url_for('public_display', session_id=trivia_session.id) }}">Now Showing display →</a>
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Team</th>
+        {% for r in rounds %}<th>Round {{ r.number }}<div class="muted" style="font-weight:400; text-transform:none; letter-spacing:0;">{{ r.round_type_label() }}</div></th>{% endfor %}
+        <th>Total</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in standings %}
+        <tr>
+          <td class="{{ 'rank-1' if loop.index == 1 }}">{{ loop.index }}</td>
+          <td>{{ row.team.name }}</td>
+          {% for r in rounds %}<td>{{ row.per_round.get(r.number, 0) }}</td>{% endfor %}
+          <td><strong>{{ row.total }}</strong></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="{{ rounds|length + 3 }}" class="muted">No teams yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if tiebreaks %}
+    <h2>Tiebreakers</h2>
+    {% for tb in tiebreaks %}
+      <div class="card">
+        Round {{ tb.round.number }}: "{{ tb.question_text }}" — winner:
+        <strong>{{ tb.winner.team.name if tb.winner else 'unresolved' }}</strong>
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  <p class="muted">This page can be refreshed manually to see the latest scores.</p>
+{% endblock %}

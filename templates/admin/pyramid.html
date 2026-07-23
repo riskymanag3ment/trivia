@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Round {{ round.number }} Pyramid — {{ trivia_session.name }}{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('admin_session', session_id=trivia_session.id) }}">← {{ trivia_session.name }}</a></p>
+  <h1>Round {{ round.number }} — Pyramid</h1>
+  <p class="muted">Each clue set is one answer with clues read from broadest/hardest to narrowest/easiest. Teams score 1 point for guessing correctly, whenever they buzz in.</p>
+
+  <div class="card">
+    <form method="post">
+      <label for="clues">Clues (one per line, broadest first, narrowest/easiest last)</label>
+      <textarea id="clues" name="clues" rows="5" required
+        placeholder="This 20th-century leader never held elected office before becoming head of state&#10;He led his country through a world war&#10;His famous speeches included &quot;We shall fight on the beaches&quot;&#10;He was Prime Minister of the United Kingdom"></textarea>
+
+      <label for="answer">Answer</label>
+      <input type="text" id="answer" name="answer" placeholder="Winston Churchill" required>
+
+      <button type="submit">Add Clue Set</button>
+    </form>
+  </div>
+
+  <h2>Clue Sets</h2>
+  {% for cs in clue_sets %}
+    <div class="card">
+      <strong>#{{ cs.position }} — {{ cs.answer }}</strong>
+      <ol style="margin:0.5rem 0 0; padding-left: 1.2rem;">
+        {% for clue in cs.clues %}
+          <li class="muted">{{ clue.text }}</li>
+        {% endfor %}
+      </ol>
+      <form method="post" action="{{ url_for('delete_clue_set', clue_set_id=cs.id) }}" style="margin-top:0.6rem;">
+        <button type="submit" class="danger">Delete</button>
+      </form>
+    </div>
+  {% else %}
+    <p class="muted">No clue sets yet.</p>
+  {% endfor %}
+{% endblock %}

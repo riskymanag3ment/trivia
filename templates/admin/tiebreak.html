@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Round {{ round.number }} Tiebreaker — {{ trivia_session.name }}{% endblock %}
+{% block content %}
+  <p><a href="{{ url_for('admin_session', session_id=trivia_session.id) }}">← {{ trivia_session.name }}</a></p>
+  <h1>Round {{ round.number }} — Tiebreaker</h1>
+
+  {% if leaders|length < 2 %}
+    <p class="muted">No tie detected for first place in this round right now. You can still log a tiebreaker manually below if needed.</p>
+  {% else %}
+    <p>Tied teams: <strong>{{ leaders|map(attribute='team.name')|join(', ') }}</strong></p>
+  {% endif %}
+
+  <div class="card">
+    <form method="post">
+      <label for="question_text">Tiebreaker question</label>
+      <textarea id="question_text" name="question_text" rows="2" required></textarea>
+
+      <label for="correct_answer">Correct answer</label>
+      <input type="text" id="correct_answer" name="correct_answer" required>
+
+      <label for="winner_session_team_id">Winning team</label>
+      <select id="winner_session_team_id" name="winner_session_team_id" required>
+        <option value="">— select —</option>
+        {% for st in trivia_session.session_teams %}
+          <option value="{{ st.id }}">{{ st.team.name }}</option>
+        {% endfor %}
+      </select>
+
+      <button type="submit">Record Tiebreaker Result</button>
+    </form>
+  </div>
+{% endblock %}
